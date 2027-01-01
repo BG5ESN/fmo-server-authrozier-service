@@ -142,39 +142,62 @@ Logger.Info($"  Roots: {rootsDir}");
 Logger.Info($"  Roles: {Path.Combine(Path.GetDirectoryName(rootsDir)!, "roles")}");
 Logger.Info($"  CRL: {Path.Combine(Path.GetDirectoryName(rootsDir)!, "crl")}");
 
-var rootStore = new RootCaStore(rootsDir);
-var verifier = new CertVerifier();
-var crlManager = new CrlManager(rootsDir, config.Crl.RefreshSec,
-    allowInsecureHttp: config.Crl.AllowInsecure);
-var aclStore = AclStore.FromRootsDir(rootsDir, config.Acl?.AllowEmptyAcl ?? false);
-var archive = new AuthArchive(config.Archive);
-var rateLimiter = new AuthRateLimiter(config.Http.RateLimit);
-
-Logger.Info("SAS HTTP auth listening on:");
-if (config.Http.Addr == "0.0.0.0" || config.Http.Addr == "+")
+RootCaStore rootStore;
+CrlManager crlManager;
+AuthArchive archive;
+HttpServer httpServer;
+try
 {
-    foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+    rootStore = new RootCaStore(rootsDir);
+    var verifier = new CertVerifier();
+    crlManager = new CrlManager(rootsDir, config.Crl.RefreshSec,
+        allowInsecureHttp: config.Crl.AllowInsecure);
+    var aclStore = AclStore.FromRootsDir(rootsDir, config.Acl?.AllowEmptyAcl ?? false);
+    archive = new AuthArchive(config.Archive);
+    var rateLimiter = new AuthRateLimiter(config.Http.RateLimit);
+
+    Logger.Info("SAS HTTP auth listening on:");
+    if (config.Http.Addr == "0.0.0.0" || config.Http.Addr == "+")
     {
-        if (ni.OperationalStatus != OperationalStatus.Up) continue;
-        foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
-            if (ua.Address.AddressFamily == AddressFamily.InterNetwork)
-                Logger.Info($"  http://{ua.Address}:{config.Http.Port}/auth");
+            if (ni.OperationalStatus != OperationalStatus.Up) continue;
+            foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (ua.Address.AddressFamily == AddressFamily.InterNetwork)
+                    Logger.Info($"  http://{ua.Address}:{config.Http.Port}/auth");
+            }
         }
     }
+    else
+    {
+        Logger.Info($"  http://{config.Http.Addr}:{config.Http.Port}/auth");
+    }
+
+    crlManager.Initialize(rootStore.AllRoots.ToArray());
+
+    var httpHandler = new HttpAuthHandler(config, rootStore, verifier, crlManager, aclStore, archive);
+    var template = CreateResponseTemplate(config.Http.ResponseTemplate);
+    httpServer = new HttpServer(config.Http.Addr, config.Http.Port, config.Http.MaxBodyBytes,
+        config.Http.MaxPasswordBytes, config.Http.MaxConcurrent, httpHandler, template, rateLimiter);
+    httpServer.Start();
 }
-else
+catch (StartupException ex)
 {
-    Logger.Info($"  http://{config.Http.Addr}:{config.Http.Port}/auth");
+    // Expected configuration/environment problems: one readable reason, no stack trace.
+    Logger.Error("启动失败 / Startup failed:");
+    Logger.Error($"  {ex.Message}");
+    Logger.Flush();
+    Environment.Exit(1);
+    return;
 }
-
-crlManager.Initialize(rootStore.AllRoots.ToArray());
-
-var httpHandler = new HttpAuthHandler(config, rootStore, verifier, crlManager, aclStore, archive);
-var template = CreateResponseTemplate(config.Http.ResponseTemplate);
-var httpServer = new HttpServer(config.Http.Addr, config.Http.Port, config.Http.MaxBodyBytes,
-    config.Http.MaxPasswordBytes, config.Http.MaxConcurrent, httpHandler, template, rateLimiter);
-httpServer.Start();
+catch (Exception ex)
+{
+    Logger.Error($"启动失败 / Startup failed: {ex.GetType().Name}: {ex.Message}");
+    Logger.Flush();
+    Environment.Exit(1);
+    return;
+}
 
 if (config.Update.Enabled)
     _ = CheckVersionAsync(version);

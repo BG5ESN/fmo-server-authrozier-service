@@ -49,10 +49,25 @@ sealed class HttpServer
         }
         catch (HttpListenerException ex) when (ex.ErrorCode == 5 || ex.ErrorCode == 50)
         {
-            Logger.Error($"HTTP auth: cannot bind to {prefix} (error {ex.ErrorCode})");
-            Logger.Error($"  Run as admin or grant URL ACL:");
-            Logger.Error($"  netsh http add urlacl url=http://+:{_port}/auth/ user=Everyone");
-            throw;
+            throw new StartupException(
+                $"HTTP 认证端口 {prefix} 无法绑定：权限不足（错误 {ex.ErrorCode}）。" +
+                $"请以管理员身份运行，或授予 URL ACL：netsh http add urlacl url=http://+:{_port}/auth/ user=Everyone" +
+                $" / Cannot bind {prefix}: access denied (error {ex.ErrorCode}). " +
+                $"Run as admin or grant the URL ACL shown above.", ex);
+        }
+        catch (HttpListenerException ex)
+        {
+            // 98 (EADDRINUSE, Linux/macOS), 48 (WSAEADDRINUSE), 98/183 (Windows)
+            var portTaken = ex.ErrorCode is 48 or 98 or 183 or 10048;
+            var zh = portTaken
+                ? "端口可能已被占用，请修改 config.json 的 http.port（或 --http-port）后重启"
+                : "请检查 http.addr / http.port（或 --http-addr / --http-port）";
+            var en = portTaken
+                ? "The port is probably already in use; change http.port (--http-port) and restart."
+                : "Check http.addr / http.port (--http-addr / --http-port).";
+            throw new StartupException(
+                $"HTTP 认证无法监听 {prefix}：{ex.Message}（错误 {ex.ErrorCode}）。{zh}。" +
+                $" / Cannot listen on {prefix}: {ex.Message} (error {ex.ErrorCode}). {en}", ex);
         }
         Logger.Info("HTTP auth server ready");
     }

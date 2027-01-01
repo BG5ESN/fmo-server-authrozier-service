@@ -600,7 +600,9 @@ configure_sas() {
 
     case "$CHOICE" in
         1)
-            CMD_LINE=$(prompt_input "      请粘贴命令: ")
+            CMD_LINE=$(prompt_input "      请粘贴命令: " | tr -d '\r')
+            # tolerate "--flag=value" and stray whitespace from the clipboard
+            CMD_LINE=$(printf '%s' "$CMD_LINE" | sed -E 's/--([a-z][a-z0-9-]*)=/--\1 /g')
             SERVER_UID=$(echo "$CMD_LINE" | sed -n 's/.*--server-uid \([^ ]*\).*/\1/p')
             SERVER_CALL=$(echo "$CMD_LINE" | sed -n 's/.*--server-callsign \([^ ]*\).*/\1/p')
             MQTT_HOST=$(echo "$CMD_LINE" | sed -n 's/.*--mqtt-host \([^ ]*\).*/\1/p')

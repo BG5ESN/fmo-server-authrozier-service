@@ -229,8 +229,37 @@ internal sealed class Config
         }
 
         Logger.SetLevel(config.Log.Level);
+        NormalizePaths(config);
         Validate(config);
         return config;
+    }
+
+    /// <summary>
+    /// Expands a leading "~" or "~/" to the user profile directory so paths
+    /// written the way the docs show them ("~/.sas/roots") resolve to $HOME
+    /// instead of a literal "~" folder under the working directory.
+    /// "~user/..." is left untouched.
+    /// </summary>
+    internal static string ExpandHome(string path, string? homeDir = null)
+    {
+        if (string.IsNullOrEmpty(path) || path[0] != '~')
+            return path;
+
+        if (path.Length > 1 && path[1] != '/' && path[1] != '\\')
+            return path;
+
+        var home = string.IsNullOrEmpty(homeDir) ? HomeDir : homeDir;
+        if (string.IsNullOrEmpty(home))
+            return path;
+
+        return path.Length <= 2 ? home : Path.Combine(home, path[2..]);
+    }
+
+    /// <summary>Applies <see cref="ExpandHome"/> to the configurable data paths.</summary>
+    internal static void NormalizePaths(Config config)
+    {
+        config.Trust.RootsDir = ExpandHome(config.Trust.RootsDir);
+        config.Archive.Dir = ExpandHome(config.Archive.Dir);
     }
 
     public static void AddAdminCommand(string[] args)

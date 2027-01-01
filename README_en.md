@@ -125,10 +125,10 @@ Download the package for the target platform from Releases:
 
 | Platform | File | Notes |
 |----------|------|-------|
-| Windows x64 | `sas-win-x64.zip` | Extract and run `Sas.exe` |
-| Linux x64 | `sas-linux-x64.tar.gz` | `tar xzf` then run `./Sas` |
+| Windows x64 | `sas-win-x64.zip` | Extract and run `sas.exe` |
+| Linux x64 | `sas-linux-x64.tar.gz` | `tar xzf` then run `./sas` |
 | Linux ARM64 | `sas-linux-arm64.tar.gz` | For Raspberry Pi and similar devices; same usage |
-| macOS Apple Silicon | `sas-osx-arm64.tar.gz` | M1/M2/M3/M4; run `./Sas` in a terminal |
+| macOS Apple Silicon | `sas-osx-arm64.tar.gz` | M1/M2/M3/M4; run `./sas` in a terminal |
 | macOS Intel | `sas-osx-x64.tar.gz` | Intel-based Mac; same usage |
 
 No .NET runtime installation is required; extract and run.
@@ -160,7 +160,7 @@ Supported RIDs (Runtime Identifiers):
 ### Windows Desktop
 
 ```
-Run Sas.exe, complete interactive setup, then start
+Run sas.exe, complete interactive setup, then start
 ```
 
 Configuration is persisted; subsequent launches start directly.
@@ -169,11 +169,11 @@ Configuration is persisted; subsequent launches start directly.
 
 ```bash
 # First run (writes config)
-./Sas --server-uid 12345 --server-callsign BG5ESN \
+./sas --server-uid 12345 --server-callsign BG5ESN \
       --mqtt-host your-mqtt-broker.com --cert-fingerprint gjJGc7...base64url...xY
 
 # Subsequent runs (config persisted at ~/.sas/config.json)
-./Sas
+./sas
 ```
 
 ### Service Availability Check
@@ -193,7 +193,8 @@ The included `docker-compose.yml` starts SAS and EMQX together. EMQX and SAS sha
 
 ```bash
 # Create the deployment configuration and set the server UID, callsign,
-# certificate fingerprint, and EMQX Dashboard password.
+# the device-facing broker address (SAS_MQTT_HOST), certificate fingerprint,
+# and EMQX Dashboard password.
 cp .env.example .env
 
 # Start SAS and EMQX.
@@ -215,6 +216,8 @@ Published ports:
 |---------|---------|---------|
 | EMQX MQTT | `tcp://<server>:1883` | FMO device connections |
 | EMQX Dashboard | `http://<server>:18083` | Sign in with the Dashboard credentials in `.env` |
+
+`SAS_MQTT_HOST` is the **device-facing** broker address (the `url` in the APRS STATION broadcast): SAS matches it against `targetUrl` in the device payload and it is part of the signed proof. Setting it to the Compose service name `emqx` (or `localhost`) makes every device login fail with `server identity mismatch`. Leaving it empty makes `docker compose up` stop with that explanation.
 
 The SAS HTTP authentication port is exposed only on the internal Compose network and is not reachable directly from the host. The `sas-data` volume persists SAS configuration and root certificates, while `emqx-data` persists EMQX data. Removing these volumes deletes configuration and data; do so only for a full reinitialization.
 
@@ -317,7 +320,7 @@ The official installer always passes `--config` explicitly. This file is the sin
 |-------|-------------|--------|
 | `server.uid` | Server unique ID | FMO management dashboard |
 | `server.callsign` | Server callsign | Same, e.g. `BG5ESN` |
-| `mqtt.host` | MQTT Broker address | Broker IP or domain |
+| `mqtt.host` | Address devices use to reach the broker | Broker IP or domain; must match the `url` in the APRS STATION broadcast (never `emqx` in Docker Compose) |
 | `server.certFingerprint` | Server cert SHA-256 fingerprint (base64url) | FMO dashboard "Certificate Fingerprint" |
 
 ### CLI Arguments

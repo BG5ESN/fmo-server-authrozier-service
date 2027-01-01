@@ -125,13 +125,13 @@ SAS 以 .NET 10 自包含单文件发布。**自包含只表示无需安装 .NET
 
 | 平台 | 文件 | 说明 |
 |------|------|------|
-| Windows x64 | `sas-win-x64.zip` | 解压后运行 `Sas.exe` |
-| Linux x64 | `sas-linux-x64.tar.gz` | `tar xzf` 后运行 `./Sas` |
+| Windows x64 | `sas-win-x64.zip` | 解压后运行 `sas.exe` |
+| Linux x64 | `sas-linux-x64.tar.gz` | `tar xzf` 后运行 `./sas` |
 | Linux ARM64 | `sas-linux-arm64.tar.gz` | 适用于树莓派等设备，用法同上 |
-| macOS Apple Silicon | `sas-osx-arm64.tar.gz` | M1/M2/M3/M4，在终端运行 `./Sas` |
+| macOS Apple Silicon | `sas-osx-arm64.tar.gz` | M1/M2/M3/M4，在终端运行 `./sas` |
 | macOS Intel | `sas-osx-x64.tar.gz` | Intel 架构 Mac，用法同上 |
 
-无需安装 .NET 运行时，解压后可直接运行。
+无需安装 .NET 运行时，解压后可直接运行（`sas` 已带执行权限；若经其他工具中转后丢了权限，先 `chmod +x sas`）。
 
 ### 自行编译
 
@@ -160,7 +160,7 @@ dotnet publish src/Sas.csproj -c Release -r <RID> --self-contained -p:PublishSin
 ### Windows 桌面
 
 ```
-执行 Sas.exe，完成交互式配置后启动
+执行 sas.exe，完成交互式配置后启动
 ```
 
 配置已持久化，后续直接执行即可启动。
@@ -169,11 +169,11 @@ dotnet publish src/Sas.csproj -c Release -r <RID> --self-contained -p:PublishSin
 
 ```bash
 # 首次运行（写入配置）
-./Sas --server-uid 12345 --server-callsign BG5ESN \
+./sas --server-uid 12345 --server-callsign BG5ESN \
       --mqtt-host your-mqtt-broker.com --cert-fingerprint gjJGc7...base64url...xY
 
 # 之后（配置已持久化到 ~/.sas/config.json）
-./Sas
+./sas
 ```
 
 ### 服务可用性验证
@@ -192,7 +192,7 @@ curl -X POST http://127.0.0.1:8080/auth \
 仓库提供 `docker-compose.yml`，用于同时启动 SAS、EMQX 和 FMO Audit Service (FAS)。三个服务位于同一内部 Docker 网络；EMQX 的 HTTP 认证器已配置为调用 `http://sas:8080/auth`，无需在 Dashboard 中重复创建认证器。
 
 ```bash
-# 创建部署配置并填写服务器 UID、呼号、证书指纹和 EMQX Dashboard 密码
+# 创建部署配置并填写服务器 UID、呼号、设备访问地址（SAS_MQTT_HOST）、证书指纹和 EMQX Dashboard 密码
 cp .env.example .env
 
 # 启动 SAS、EMQX 与 FAS
@@ -215,6 +215,8 @@ Copy-Item .env.example .env
 | EMQX MQTT | `tcp://<server>:1883` | FMO 设备连接 |
 | EMQX Dashboard | `http://<server>:18083` | 使用 `.env` 中的 Dashboard 账号登录 |
 | FAS Web UI | `http://<server>:9527` | 初始化管理员并配置审计服务 |
+
+`SAS_MQTT_HOST` 是**设备侧访问 MQTT 的地址**（APRS STATION 广播的 `url`），SAS 用它与设备认证载荷里的 `targetUrl` 精确匹配并参与 proof 验签；填成 Compose 服务名 `emqx` 或 `localhost` 会导致所有设备被拒（`server identity mismatch`）。该值留空时 `docker compose up` 会直接报错提示。
 
 SAS 的 HTTP 认证端口仅在 Compose 内部网络开放，无法从宿主机直接访问。`sas-data` 卷持久化 SAS 配置与根证书，`emqx-data` 卷持久化 EMQX 数据；删除卷将丢失配置与数据，仅在全量重新初始化时执行。
 
@@ -329,7 +331,7 @@ Body: { "username": "${username}", "password": "${password}" }
 |------|------|----------|
 | `server.uid` | 服务器唯一 ID | FMO 管理后台 |
 | `server.callsign` | 服务器呼号 | 同上，如 `BG5ESN` |
-| `mqtt.host` | MQTT Broker 地址 | Broker 的 IP 或域名 |
+| `mqtt.host` | 设备访问 Broker 的地址 | Broker 的 IP 或域名；必须与设备侧 APRS STATION 广播的 `url` 一致（Docker Compose 里不要填 `emqx`） |
 | `server.certFingerprint` | 服务器证书 SHA-256 指纹 (base64url) | FMO 后台「证书指纹」 |
 
 ### CLI 参数

@@ -9,7 +9,7 @@ services:
       - --server-callsign
       - ${SAS_SERVER_CALLSIGN:?Set SAS_SERVER_CALLSIGN in .env}
       - --mqtt-host
-      - ${SAS_MQTT_HOST:?Set SAS_MQTT_HOST in .env}
+      - ${SAS_MQTT_HOST:?Set SAS_MQTT_HOST in .env to the address devices connect to (APRS STATION url), not the compose service name}
       - --mqtt-port
       - ${SAS_MQTT_PORT:-1883}
       - --cert-fingerprint

@@ -25,7 +25,17 @@ public sealed class RootCaStore
         if (!Directory.Exists(builtinDir))
             return;
 
-        Directory.CreateDirectory(rootsDir);
+        try
+        {
+            Directory.CreateDirectory(rootsDir);
+        }
+        catch (Exception ex)
+        {
+            throw new StartupException(
+                $"无法创建根证书目录 {rootsDir}（{ex.Message}）。请检查 trust.rootsDir 配置（或 --roots-dir）与目录权限。" +
+                $" / Cannot create roots directory {rootsDir} ({ex.Message}). " +
+                $"Check trust.rootsDir (--roots-dir) and its permissions.", ex);
+        }
 
         var anyCopied = false;
         foreach (var file in Directory.GetFiles(builtinDir, "*.json"))
@@ -33,7 +43,18 @@ public sealed class RootCaStore
             var dest = Path.Combine(rootsDir, Path.GetFileName(file));
             if (!File.Exists(dest))
             {
-                File.Copy(file, dest);
+                try
+                {
+                    File.Copy(file, dest);
+                }
+                catch (Exception ex)
+                {
+                    throw new StartupException(
+                        $"无法写入内置根证书到 {dest}（{ex.Message}）。请检查 {rootsDir} 的写权限与磁盘空间。" +
+                        $" / Cannot write the built-in root CA to {dest} ({ex.Message}). " +
+                        $"Check write permission and free space in {rootsDir}.", ex);
+                }
+
                 Logger.Info($"Seeded Root CA: {Path.GetFileName(dest)}");
                 anyCopied = true;
             }

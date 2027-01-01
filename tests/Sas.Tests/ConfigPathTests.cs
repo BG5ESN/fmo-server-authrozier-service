@@ -122,4 +122,36 @@ public class ConfigPathTests
     {
         Assert.Null(Config.GetSystemConfigPath("/opt/fmo-sas", isWindows: true));
     }
+
+    // ──────────────────────────────────────────────────────────────
+    // ExpandHome / NormalizePaths
+    // ──────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("~/.sas/roots", "/home/alice/.sas/roots")]
+    [InlineData("~", "/home/alice")]
+    [InlineData("~/", "/home/alice")]
+    [InlineData("/abs/path", "/abs/path")]
+    [InlineData("rel/path", "rel/path")]
+    [InlineData("~other/.sas", "~other/.sas")]
+    [InlineData("", "")]
+    public void ExpandHome_OnlyExpandsLeadingTilde(string input, string expected)
+    {
+        Assert.Equal(expected, Config.ExpandHome(input, "/home/alice"));
+    }
+
+    [Fact]
+    public void NormalizePaths_ExpandsRootsAndArchiveDirectories()
+    {
+        var config = new Config();
+        config.Trust.RootsDir = "~/.sas/roots";
+        config.Archive.Dir = "~/.sas/archive";
+
+        Config.NormalizePaths(config);
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal(Path.Combine(home, ".sas", "roots"), config.Trust.RootsDir);
+        Assert.Equal(Path.Combine(home, ".sas", "archive"), config.Archive.Dir);
+        Assert.DoesNotContain("~", config.Trust.RootsDir);
+    }
 }

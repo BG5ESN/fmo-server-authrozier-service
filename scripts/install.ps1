@@ -154,6 +154,8 @@ if (Test-Path $configPath) {
     switch ($choice) {
         "1" {
             $cmdLine = Read-Host "      请粘贴命令"
+            $cmdLine = $cmdLine.Replace("`r", "").Trim()
+            $cmdLine = [regex]::Replace($cmdLine, '(--[a-z][a-z0-9-]*)=', '$1 ')
             if ($cmdLine -match '--server-uid\s+(\S+)') { $serverUid = $Matches[1] }
             if ($cmdLine -match '--server-callsign\s+(\S+)') { $serverCall = $Matches[1] }
             if ($cmdLine -match '--mqtt-host\s+(\S+)') { $mqttHost = $Matches[1] }
@@ -243,9 +245,29 @@ Register-ScheduledTask `
 $canStart = (-not $skipConfig) -and (Test-Path $configPath)
 
 if ($canStart) {
+    $baseLines = 0
+    if (Test-Path $logPath) {
+        $baseLines = @(Get-Content $logPath -ErrorAction SilentlyContinue).Count
+    }
+
     Start-ScheduledTask -TaskName $TaskName
-    Write-Info "      等待服务启动 (5 秒)..."
-    Start-Sleep -Seconds 5
+    Write-Info "      等待服务启动 (最多 30 秒)..."
+
+    $ready = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 1
+        if (-not (Test-Path $logPath)) { continue }
+        $newLines = @(Get-Content $logPath -ErrorAction SilentlyContinue | Select-Object -Skip $baseLines)
+        if ($newLines -match 'HTTP auth server ready') { $ready = $true; break }
+        if ($newLines -match 'Unhandled exception|Startup failed|启动失败') { break }
+    }
+
+    # log.level may be Warn/Error, in which case the ready line is never written
+    if (-not $ready) {
+        $taskInfo = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if ($taskInfo -and $taskInfo.State -eq 'Running') { $ready = $true }
+    }
+
     Write-Host ""
     Write-Host "  ── 启动日志 ──"
     if (Test-Path $logPath) {
@@ -255,7 +277,11 @@ if ($canStart) {
     }
     Write-Host "  ──────────────"
     Write-Host ""
-    Write-Ok "═══ SAS v$version 安装完成并已启动 ═══"
+    if ($ready) {
+        Write-Ok "═══ SAS v$version 安装完成并已启动 ═══"
+    } else {
+        Write-Err "═══ SAS v$version 已安装，但服务未能在 30 秒内就绪，请查看上面的启动日志 ═══"
+    }
     Write-Host ""
     Write-Host "  日志:     Get-Content -Wait '$logPath'"
     Write-Host ""
@@ -268,6 +294,8 @@ if ($canStart) {
     Write-Host ""
     Write-Host "  配置文件: $configPath"
     Write-Host "  安装目录: $InstallDir"
+    Write-Host ""
+    if (-not $ready) { exit 1 }
 } else {
     Write-Host ""
     Write-Ok "═══ SAS v$version 已安装（未启动，需先配置）═══"
