@@ -252,7 +252,15 @@ internal sealed class Config
         if (string.IsNullOrEmpty(home))
             return path;
 
-        return path.Length <= 2 ? home : Path.Combine(home, path[2..]);
+        if (path.Length <= 2)
+            return home;
+
+        // Normalise the remainder to the platform separator so the result looks
+        // like any other path built with Path.Combine on that OS.
+        var rest = path[2..]
+            .Replace('/', Path.DirectorySeparatorChar)
+            .Replace('\\', Path.DirectorySeparatorChar);
+        return Path.Combine(home, rest);
     }
 
     /// <summary>Applies <see cref="ExpandHome"/> to the configurable data paths.</summary>

@@ -127,17 +127,25 @@ public class ConfigPathTests
     // ExpandHome / NormalizePaths
     // ──────────────────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData("~/.sas/roots", "/home/alice/.sas/roots")]
-    [InlineData("~", "/home/alice")]
-    [InlineData("~/", "/home/alice")]
-    [InlineData("/abs/path", "/abs/path")]
-    [InlineData("rel/path", "rel/path")]
-    [InlineData("~other/.sas", "~other/.sas")]
-    [InlineData("", "")]
-    public void ExpandHome_OnlyExpandsLeadingTilde(string input, string expected)
+    [Fact]
+    public void ExpandHome_ExpandsLeadingTilde()
     {
-        Assert.Equal(expected, Config.ExpandHome(input, "/home/alice"));
+        const string home = "/home/alice";
+
+        Assert.Equal(Path.Combine(home, ".sas", "roots"), Config.ExpandHome("~/.sas/roots", home));
+        Assert.Equal(Path.Combine(home, ".sas", "roots"), Config.ExpandHome("~\\.sas\\roots", home));
+        Assert.Equal(home, Config.ExpandHome("~", home));
+        Assert.Equal(home, Config.ExpandHome("~/", home));
+    }
+
+    [Theory]
+    [InlineData("/abs/path")]
+    [InlineData("rel/path")]
+    [InlineData("~other/.sas")]
+    [InlineData("")]
+    public void ExpandHome_LeavesOtherPathsUntouched(string input)
+    {
+        Assert.Equal(input, Config.ExpandHome(input, "/home/alice"));
     }
 
     [Fact]
